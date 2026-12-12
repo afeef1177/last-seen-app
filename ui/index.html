@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LAST SEEN — AI-Powered Missing Child Search Intelligence</title>
+<style>
+:root{--bg:#0b1220;--panel:#121c30;--panel2:#16233c;--line:#24365a;--text:#e6edf7;
+--muted:#93a5c4;--accent:#f5b942;--good:#3ecf8e;--bad:#ff6b6b;--warn:#ffb454;--info:#5aa9ff}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+background:var(--bg);color:var(--text)}
+a{color:var(--info)}button{background:var(--panel2);color:var(--text);border:1px solid var(--line);
+border-radius:8px;padding:.45rem .8rem;cursor:pointer;font-size:.9rem}
+button:hover{border-color:var(--accent)}button.primary{background:var(--accent);color:#1a1405;border-color:var(--accent);font-weight:600}
+button.danger{border-color:var(--bad);color:var(--bad)}
+input,select,textarea{background:#0d1628;color:var(--text);border:1px solid var(--line);
+border-radius:8px;padding:.45rem .6rem;width:100%;margin:.2rem 0 .7rem}
+label{font-size:.82rem;color:var(--muted)}
+#login{max-width:380px;margin:12vh auto;background:var(--panel);border:1px solid var(--line);
+border-radius:14px;padding:2rem}
+#app{display:none;grid-template-columns:230px 1fr;min-height:100vh}
+aside{background:#0d1628;border-right:1px solid var(--line);padding:1rem .7rem;position:sticky;top:0;height:100vh;overflow:auto}
+aside h1{font-size:1.25rem;margin:.2rem .5rem 0;letter-spacing:.12em}
+aside .tag{color:var(--muted);font-size:.72rem;margin:0 .5rem 1rem}
+nav button{display:block;width:100%;text-align:left;background:none;border:none;padding:.55rem .6rem;border-radius:8px;color:var(--muted)}
+nav button.active{background:var(--panel2);color:var(--text);border-left:3px solid var(--accent)}
+main{padding:1.4rem 1.8rem;max-width:1280px}
+h2{margin:.2rem 0 1rem}h3{margin:1.2rem 0 .6rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1rem}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1rem}
+.stat{font-size:1.9rem;font-weight:700}.lbl{color:var(--muted);font-size:.8rem}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+td,th{border-bottom:1px solid var(--line);padding:.45rem .5rem;text-align:left;vertical-align:top}
+.badge{display:inline-block;padding:.08rem .5rem;border-radius:99px;font-size:.72rem;border:1px solid var(--line)}
+.b-demo{color:var(--warn);border-color:var(--warn)}.b-sim{color:var(--info);border-color:var(--info)}
+.b-good{color:var(--good);border-color:var(--good)}.b-bad{color:var(--bad);border-color:var(--bad)}
+.b-warn{color:var(--warn);border-color:var(--warn)}
+.bar{height:10px;background:#0d1628;border-radius:6px;overflow:hidden;min-width:90px}
+.bar>div{height:100%;background:var(--accent)}
+.muted{color:var(--muted)}.small{font-size:.8rem}
+.cand{display:grid;grid-template-columns:110px 1fr;gap:1rem}
+.cand img{width:110px;border-radius:8px;border:1px solid var(--line)}
+.flex{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+.err{color:var(--bad)}.ok{color:var(--good)}
+svg.map{width:100%;background:#0d1628;border:1px solid var(--line);border-radius:12px}
+details{margin:.4rem 0}summary{cursor:pointer;color:var(--info)}
+@media(max-width:820px){#app{grid-template-columns:1fr}aside{position:static;height:auto}}
+</style></head><body>
+
+<div id="login">
+  <h1 style="letter-spacing:.12em;margin:0">LAST SEEN</h1>
+  <p class="muted">AI-Powered Missing Child Search Intelligence.<br>
+  Decision support for responders — this system never declares identity.</p>
+  <label>Username</label><input id="li-user" value="coordinator">
+  <label>Password</label><input id="li-pass" type="password" value="coord123">
+  <button class="primary" style="width:100%" onclick="login()">Sign in</button>
+  <p class="small muted">Demo accounts: coordinator/coord123 · reviewer/review123 · viewer/view123 (read-only)</p>
+  <p id="li-err" class="err"></p>
+</div>
+
+<div id="app">
+<aside>
+  <h1>LAST SEEN</h1><p class="tag">Missing Child Search Intelligence</p>
+  <label>Active case</label><select id="caseSel" onchange="setCase(this.value)"></select>
+  <nav id="nav"></nav>
+  <p class="small muted" id="who"></p>
+  <button onclick="logout()">Sign out</button>
+</aside>
+<main id="main"></main>
+</div>
+
+<script>
+let TOKEN=localStorage.getItem('ls_token'), USER=null, CASE=localStorage.getItem('ls_case')||'LS-DEMO-001', PAGE='dashboard';
+const PAGES=[['dashboard','Dashboard'],['newcase','New Search / Case'],['reference','Reference Analysis'],
+['cameras','Camera Management'],['video','Video Processing'],['matching','Candidate Matching'],
+['tracking','Multi-Camera Tracking'],['time','Time Analysis'],['map','Map & Routes'],
+['next','Next-Location Prediction'],['verify','Human Verification'],['reports','Reports & Audit']];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(path,opts={}){
+  const r=await fetch(path,{...opts,headers:{'Authorization':'Bearer '+TOKEN,
+    ...(opts.body&&typeof opts.body==='string'?{'Content-Type':'application/json'}:{}),...(opts.headers||{})}});
+  if(r.status===401){logout();throw new Error('session expired')}
+  if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.detail||r.status)}
+  return r.headers.get('content-type')?.includes('json')?r.json():r.text();
+}
+async function login(){
+  try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({username:$('li-user').value,password:$('li-pass').value})});
+    if(!r.ok)throw new Error('invalid credentials');
+    const d=await r.json();TOKEN=d.token;USER=d;localStorage.setItem('ls_token',TOKEN);boot();
+  }catch(e){$('li-err').textContent=e.message}
+}
+function logout(){TOKEN=null;localStorage.removeItem('ls_token');
+  $('app').style.display='none';$('login').style.display='block'}
+async function boot(){
+  $('login').style.display='none';$('app').style.display='grid';
+  const cases=await api('/api/cases');
+  $('caseSel').innerHTML=cases.map(c=>`<option value="${c.id}" ${c.id===CASE?'selected':''}>${c.id}${c.is_demo?' (DEMO)':''}</option>`).join('');
+  if(!cases.find(c=>c.id===CASE)&&cases.length)CASE=cases[0].id;
+  $('who').textContent=USER?`Signed in: ${USER.username} (${USER.role})`:'Signed in';
+  renderNav();show(PAGE);
+}
+function setCase(v){CASE=v;localStorage.setItem('ls_case',v);show(PAGE)}
+function renderNav(){$('nav').innerHTML=PAGES.map(([k,l])=>
+  `<button class="${PAGE===k?'active':''}" onclick="show('${k}')">${l}</button>`).join('')}
+async function show(page){PAGE=page;renderNav();$('main').innerHTML='<p class="muted">Loading…</p>';
+  try{await VIEWS[page]()}catch(e){$('main').innerHTML=`<p class="err">${esc(e.message)}</p>`}}
+const badge=(t,c='')=>`<span class="badge ${c}">${esc(t)}</span>`;
+const bar=v=>`<div class="bar"><div style="width:${Math.round(v*100)}%"></div></div>`;
+function mapSVG(cameras,extra='',gaps=[]){
+  const lats=cameras.map(c=>c.lat),lngs=cameras.map(c=>c.lng);
+  const [a,b,c,d]=[Math.min(...lats)-.004,Math.max(...lats)+.004,Math.min(...lngs)-.004,Math.max(...lngs)+.004];
+  const X=lng=>((lng-c)/(d-c)*760+20),Y=lat=>(520-(lat-a)/(b-a)*480);
+  const gapSvg=gaps.map(g=>`<rect x="${X(g.lng)-16}" y="${Y(g.lat)-16}" width="32" height="32" fill="rgba(255,107,107,.13)" stroke="rgba(255,107,107,.4)" stroke-dasharray="4"/>`).join('');
+  const camSvg=cameras.map(cm=>`<g><circle cx="${X(cm.lng)}" cy="${Y(cm.lat)}" r="8"
+    fill="${cm.status==='available'?'#3ecf8e':cm.status==='restricted'?'#ffb454':'#ff6b6b'}" stroke="#0b1220"/>
+    <text x="${X(cm.lng)+11}" y="${Y(cm.lat)+4}" fill="#e6edf7" font-size="11">${cm.id}</text>
+    <title>${esc(cm.name)} · ${esc(cm.organization)} · ${cm.status} · clock offset ${cm.offset_minutes} min</title></g>`).join('');
+  return `<svg class="map" viewBox="0 0 800 540">${gapSvg}${extra(X,Y)}${camSvg}</svg>
+  <p class="small muted">Green = available · amber = restricted · red = unavailable · hatched = coverage gap (no available camera nearby). Fictional DEMO coordinates.</p>`;
+}
+const VIEWS={};
+VIEWS.dashboard=async()=>{
+  const d=await api('/api/dashboard'),cams=await api('/api/cameras');
+  const stat=(v,l)=>`<div class="card"><div class="stat">${v}</div><div class="lbl">${l}</div></div>`;
+  const cond=Object.entries(d.candidates_by_condition).map(([k,v])=>
+    `<tr><td>${k}</td><td>${bar(v/Math.max(1,d.candidates))}</td><td>${v}</td></tr>`).join('');
+  const dist=d.score_distribution.map((v,i)=>
+    `<tr><td>${(i*0.2).toFixed(1)}–${((i+1)*0.2).toFixed(1)}</td><td>${bar(v/Math.max(1,...d.score_distribution))}</td><td>${v}</td></tr>`).join('');
+  $('main').innerHTML=`<h2>Dashboard ${badge('DEMO DATA — fictional','b-demo')}</h2>
+  <p class="muted">${esc(d.note)}</p>
+  <div class="grid">${stat(d.cameras_total,'registered cameras')}${stat(d.cameras_available,'available')}
+  ${stat(d.cameras_unavailable,'unavailable / restricted')}${stat(d.organisations,'camera owners')}
+  ${stat(d.frames_processed.toLocaleString(),'frames processed')}${stat(d.persons_detected.toLocaleString(),'persons detected')}
+  ${stat(d.candidates,'candidate observations')}${stat(d.high_priority,'high-priority observations')}
+  ${stat(d.coverage_gaps,'coverage-gap cells')}${stat(d.cases_open,'open cases')}</div>
+  <h3>Processing status</h3><div class="card">Jobs: ${d.jobs.total} total · ${d.jobs.completed} completed ·
+  ${d.jobs.failed} failed · ${d.jobs.processing} processing ${badge('detection SIMULATED','b-sim')}</div>
+  <div class="grid" style="margin-top:1rem">
+   <div class="card"><h3>Candidates by condition (day/night/IR)</h3><table>${cond}</table></div>
+   <div class="card"><h3>Candidate score distribution</h3><table>${dist}</table></div></div>
+  <h3>Camera map</h3>${mapSVG(cams)}
+  <h3>Recent observations</h3><div class="card"><table>
+  <tr><th>ID</th><th>Camera</th><th>Claimed time</th><th>Condition</th><th>Status</th></tr>
+  ${d.recent_observations.map(o=>`<tr><td>${o.id}</td><td>${o.camera_id}</td><td>${esc(o.claimed_time)}</td><td>${o.condition}</td><td>${o.status}</td></tr>`).join('')}</table></div>
+  <h3>Recent activity</h3><div class="card"><table>
+  ${d.recent_activity.map(a=>`<tr><td>${esc(a.created_at)}</td><td>${esc(a.actor)}</td><td>${esc(a.action)}</td><td>${esc(a.object_ref)}</td><td class="muted">${esc(a.details)}</td></tr>`).join('')}</table></div>`;
+};
+VIEWS.newcase=async()=>{
+  const cams=await api('/api/cameras'),cases=await api('/api/cases');
+  $('main').innerHTML=`<h2>New Search / Case Creation</h2>
+  <p class="muted">Only a title is required. Date, time, camera and location are optional —
+  the original problem guarantees none of them. Unknowns stay unknown.</p>
+  <div class="card" style="max-width:640px">
+  <label>Case ID (optional, auto-generated)</label><input id="nc-id" placeholder="LS-2026-001">
+  <label>Title *</label><input id="nc-title" placeholder="Missing child search">
+  <label>Last-seen date (optional)</label><input id="nc-date" type="date">
+  <label>Last-seen time (optional)</label><input id="nc-time" type="time">
+  <label>Reference camera (optional)</label><select id="nc-cam"><option value="">— unknown —</option>
+  ${cams.map(c=>`<option value="${c.id}">${c.id} · ${esc(c.name)}</option>`).join('')}</select>
+  <label>Reference location (optional)</label><input id="nc-loc">
+  <label>Verified information / notes</label><textarea id="nc-notes" rows="3"></textarea>
+  <button class="primary" onclick="createCase()">Create case</button>
+  <p id="nc-msg"></p></div>
+  <h3>Existing cases</h3><div class="card"><table>
+  <tr><th>ID</th><th>Title</th><th>Status</th><th>Created</th><th></th></tr>
+  ${cases.map(c=>`<tr><td>${c.id} ${c.is_demo?badge('DEMO','b-demo'):''}</td><td>${esc(c.title)}</td>
+  <td>${c.status}</td><td>${esc(c.created_at)}</td>
+  <td><button onclick="CASE='${c.id}';localStorage.setItem('ls_case',CASE);boot()">Open</button></td></tr>`).join('')}
+  </table></div>`;
+};
+async function createCase(){
+  try{const body={id:$('nc-id').value||null,title:$('nc-title').value,
+    last_seen_date:$('nc-date').value||null,last_seen_time:$('nc-time').value||null,
+    reference_camera_id:$('nc-cam').value||null,reference_location:$('nc-loc').value||null,
+    notes:$('nc-notes').value||null};
+    const c=await api('/api/cases',{method:'POST',body:JSON.stringify(body)});
+    CASE=c.id;localStorage.setItem('ls_case',CASE);
+    $('nc-msg').innerHTML=`<span class="ok">Case ${c.id} created. Upload the reference frame in Reference Analysis.</span>`;
+    boot();
+  }catch(e){$('nc-msg').innerHTML=`<span class="err">${esc(e.message)}</span>`}
+}
+VIEWS.reference=async()=>{
+  const c=await api('/api/cases/'+CASE),ref=c.reference;
+  $('main').innerHTML=`<h2>Reference Image Analysis — ${CASE} ${c.is_demo?badge('DEMO','b-demo'):''}</h2>
+  <div class="card"><h3>Upload reference frame (JPG/PNG, max 10 MB)</h3>
+  <input type="file" id="ref-file" accept=".jpg,.jpeg,.png">
+  <button class="primary" onclick="uploadRef()">Upload & analyse</button>
+  <p id="ref-msg" class="small"></p>
+  <p class="small muted">Quality + dominant colours are computed for real (Pillow).
+  Clothing/body attributes come from a ${badge('SIMULATED','b-sim')} adapter — correct them manually.
+  Age/gender/exact height are never inferred.</p></div>
+  ${ref?`<div class="grid" style="margin-top:1rem">
+    <div class="card"><h3>Reference frame</h3><img src="${ref.image_url}" style="width:100%;border-radius:8px">
+    <p class="small muted">${esc(ref.filename)} · sha256 ${esc((ref.sha256||'').slice(0,16))}…</p></div>
+    <div class="card"><h3>Image quality ${badge('REAL','b-good')}</h3><table>
+    <tr><td>Resolution</td><td>${ref.quality.width}×${ref.quality.height}</td></tr>
+    <tr><td>Lighting condition</td><td>${ref.quality.lighting_condition}</td></tr>
+    <tr><td>Brightness / saturation</td><td>${ref.quality.brightness} / ${ref.quality.saturation}</td></tr>
+    <tr><td>Sharpness (1=sharp)</td><td>${ref.quality.sharpness} ${ref.quality.blurry?badge('blurry','b-warn'):''}</td></tr>
+    <tr><td>Quality score</td><td>${ref.quality.quality_score}</td></tr></table>
+    <h3>Dominant colours ${badge('REAL','b-good')}</h3>
+    ${ref.quality.dominant_colours.map(x=>`<div class="flex"><span style="width:22px;height:22px;border-radius:5px;background:${x.hex};display:inline-block;border:1px solid var(--line)"></span>${x.name} ${x.hex} · ${Math.round(x.share*100)}%</div>`).join('')}
+    </div>
+    <div class="card"><h3>Feature profile ${ref.profile.simulated?badge('SIMULATED attributes','b-sim'):''}</h3>
+    <pre class="small" style="white-space:pre-wrap">${esc(JSON.stringify(ref.profile,null,1))}</pre>
+    <label>Correct profile (JSON) — human correction is stored & audited</label>
+    <textarea id="prof-json" rows="8">${esc(JSON.stringify(ref.profile,null,1))}</textarea>
+    <button onclick="saveProfile()">Save correction</button> <span id="prof-msg" class="small"></span></div>
+  </div>`:'<p class="muted">No reference image yet for this case.</p>'}`;
+};
+async function uploadRef(){
+  const f=$('ref-file').files[0];if(!f){$('ref-msg').textContent='Choose a file first';return}
+  const fd=new FormData();fd.append('file',f);
+  try{await api(`/api/cases/${CASE}/reference-image`,{method:'POST',body:fd});show('reference')}
+  catch(e){$('ref-msg').innerHTML=`<span class="err">${esc(e.message)}</span>`}
+}
+async function saveProfile(){
+  try{const profile=JSON.parse($('prof-json').value);
+    await api(`/api/cases/${CASE}/profile`,{method:'PUT',body:JSON.stringify({profile})});
+    $('prof-msg').innerHTML='<span class="ok">saved</span>';}
+  catch(e){$('prof-msg').innerHTML=`<span class="err">${esc(e.message)}</span>`}
+}
+VIEWS.cameras=async()=>{
+  const cams=await api('/api/cameras');
+  $('main').innerHTML=`<h2>Camera Management</h2>
+  <p class="muted">Multiple independent owners. Not every camera is accessible — status is explicit.
+  Clock offset = how fast the camera clock runs vs true time (Problem 6).</p>
+  ${mapSVG(cams)}
+  <div class="card"><table><tr><th>ID</th><th>Name</th><th>Organisation</th><th>Area</th><th>Status</th>
+  <th>Clock offset</th><th>Clock reliability</th><th>Night vision</th><th>Retention</th><th>Jobs/Obs</th><th>Actions</th></tr>
+  ${cams.map(c=>`<tr><td>${c.id} ${c.is_demo?badge('DEMO','b-demo'):''}</td><td>${esc(c.name)}</td>
+  <td>${esc(c.organization)}</td><td>${esc(c.area)}</td>
+  <td>${badge(c.status,c.status==='available'?'b-good':c.status==='restricted'?'b-warn':'b-bad')}</td>
+  <td>${c.offset_minutes>0?'+':''}${c.offset_minutes} min ${Math.abs(c.offset_minutes)>=15?badge('mis-clocked','b-warn'):''}</td>
+  <td>${c.clock_reliability}</td><td>${c.night_vision?'yes':'no'}</td>
+  <td>${c.retention_hours??'—'} h</td><td>${c.jobs}/${c.observations}</td>
+  <td><div class="flex"><button onclick="toggleCam('${c.id}')">Toggle availability</button>
+  <button onclick="editCam('${c.id}')">Edit</button>
+  <button class="danger" onclick="delCam('${c.id}')">Delete</button></div></td></tr>`).join('')}
+  </table></div>
+  <h3 id="cam-form-title">Add camera</h3><div class="card" style="max-width:680px">
+  <div class="grid">
+  <div><label>ID</label><input id="cm-id" placeholder="CAM-11"></div>
+  <div><label>Name</label><input id="cm-name"></div>
+  <div><label>Organisation</label><input id="cm-org"></div>
+  <div><label>Area</label><input id="cm-area"></div>
+  <div><label>Latitude</label><input id="cm-lat" type="number" step="any"></div>
+  <div><label>Longitude</label><input id="cm-lng" type="number" step="any"></div>
+  <div><label>Status</label><select id="cm-status"><option>available</option><option>unavailable</option><option>restricted</option></select></div>
+  <div><label>Timezone</label><input id="cm-tz" value="Asia/Dhaka"></div>
+  <div><label>Clock offset (minutes)</label><input id="cm-offset" type="number" step="any" value="0"></div>
+  <div><label>Clock reliability 0–1</label><input id="cm-rel" type="number" step="any" value="0.5"></div>
+  <div><label>Type</label><input id="cm-type" value="fixed"></div>
+  <div><label>Retention (hours)</label><input id="cm-ret" type="number" step="any"></div>
+  <div><label>Night vision</label><select id="cm-nv"><option value="0">no</option><option value="1">yes</option></select></div>
+  </div>
+  <button class="primary" onclick="saveCam()">Save camera</button> <span id="cm-msg" class="small"></span></div>`;
+  window._cams=cams;
+};
+function camBody(){return{id:$('cm-id').value,name:$('cm-name').value,organization:$('cm-org').value,
+  area:$('cm-area').value,lat:parseFloat($('cm-lat').value),lng:parseFloat($('cm-lng').value),
+  status:$('cm-status').value,timezone:$('cm-tz').value,offset_minutes:parseFloat($('cm-offset').value||0),
+  clock_reliability:parseFloat($('cm-rel').value||0.5),type:$('cm-type').value,
+  retention_hours:$('cm-ret').value?parseFloat($('cm-ret').value):null,night_vision:$('cm-nv').value==='1'}}
+async function saveCam(){try{const b=camBody();
+  const exists=(window._cams||[]).find(c=>c.id===b.id);
+  await api(exists?'/api/cameras/'+b.id:'/api/cameras',{method:exists?'PUT':'POST',body:JSON.stringify(b)});
+  show('cameras')}catch(e){$('cm-msg').innerHTML=`<span class="err">${esc(e.message)}</span>`}}
+function editCam(id){const c=window._cams.find(x=>x.id===id);if(!c)return;
+  $('cam-form-title').textContent='Edit camera '+id;
+  $('cm-id').value=c.id;$('cm-name').value=c.name;$('cm-org').value=c.organization;$('cm-area').value=c.area;
+  $('cm-lat').value=c.lat;$('cm-lng').value=c.lng;$('cm-status').value=c.status;$('cm-tz').value=c.timezone;
+  $('cm-offset').value=c.offset_minutes;$('cm-rel').value=c.clock_reliability;$('cm-type').value=c.type;
+  $('cm-ret').value=c.retention_hours??'';$('cm-nv').value=c.night_vision?'1':'0';
+  window.scrollTo(0,document.body.scrollHeight)}
+async function toggleCam(id){await api(`/api/cameras/${id}/toggle-availability`,{method:'POST'});show('cameras')}
+async function delCam(id){try{await api('/api/cameras/'+id,{method:'DELETE'});show('cameras')}
+  catch(e){alert(e.message)}}
+VIEWS.video=async()=>{
+  const cams=await api('/api/cameras'),jobs=await api('/api/jobs?case_id='+CASE);
+  $('main').innerHTML=`<h2>Video Processing Center — ${CASE}</h2>
+  <p class="muted">Upload authorised sample footage. Person detection runs in
+  ${badge('SIMULATION MODE','b-sim')} (no OpenCV/YOLO weights in this environment) and is
+  labelled as such everywhere — simulated detections are never reported as real AI detections.</p>
+  <div class="card" style="max-width:640px">
+  <label>Camera</label><select id="vd-cam">${cams.map(c=>`<option value="${c.id}">${c.id} · ${esc(c.name)} (${c.status})</option>`).join('')}</select>
+  <label>Footage start time (camera-claimed, optional)</label><input id="vd-base" type="datetime-local">
+  <label>Video file (mp4/mov/avi/mkv/webm, max 100 MB)</label><input type="file" id="vd-file" accept="video/*,.mkv">
+  <button class="primary" onclick="uploadVideo()">Upload & process</button>
+  <p id="vd-msg" class="small"></p></div>
+  <h3>Processing jobs</h3><div class="card"><table>
+  <tr><th>#</th><th>Camera</th><th>File</th><th>Status</th><th>Frames</th><th>Persons</th><th>Candidates</th><th>Steps / log</th><th></th></tr>
+  ${jobs.map(j=>`<tr><td>${j.id}</td><td>${j.camera_id}</td><td>${esc(j.filename)}</td>
+  <td>${badge(j.status,j.status==='completed'?'b-good':j.status==='failed'?'b-bad':'b-warn')} ${j.simulated?badge('SIMULATED','b-sim'):''}</td>
+  <td>${j.frames_processed}</td><td>${j.persons_detected}</td><td>${j.candidates_generated}</td>
+  <td class="small">${j.steps.map(s=>`${s.step}:${s.status}`).join(' · ')}${j.error?`<br><span class="err">${esc(j.error)}</span>`:''}
+  <details><summary>log</summary><pre class="small">${esc(j.log||'')}</pre></details></td>
+  <td>${j.status==='failed'?`<button onclick="retryJob(${j.id})">Retry</button>`:''}</td></tr>`).join('')}
+  </table></div>`;
+};
+async function uploadVideo(){
+  const f=$('vd-file').files[0];if(!f){$('vd-msg').textContent='Choose a video first';return}
+  const fd=new FormData();fd.append('file',f);fd.append('camera_id',$('vd-cam').value);
+  if($('vd-base').value)fd.append('base_time',$('vd-base').value);
+  $('vd-msg').textContent='Uploading & processing (simulation)…';
+  try{const r=await api(`/api/cases/${CASE}/videos`,{method:'POST',body:fd});
+    $('vd-msg').innerHTML=`<span class="ok">Job ${r.job_id} ${r.status}: ${r.candidates.length} candidate(s) generated (SIMULATED detection).</span>`;
+    setTimeout(()=>show('video'),900);
+  }catch(e){$('vd-msg').innerHTML=`<span class="err">${esc(e.message)}</span>`}
+}
+async function retryJob(id){await api(`/api/jobs/${id}/retry`,{method:'POST'});show('video')}
+let MATCH_MODE='standard';
+function factorTable(s){return `<table>${Object.entries(s.breakdown).map(([f,b])=>
+ `<tr><td>${f}</td><td>${b.value??'—'}</td><td>${b.contribution==null?bar(0):bar(b.value)}</td>
+  <td class="muted">w ${b.weight} · rel ${b.reliability}${b.note?' · '+esc(b.note):''}</td></tr>`).join('')}</table>`}
+function candCard(o,actions=true){return `<div class="card cand" style="margin-bottom:1rem">
+ ${o.crop_url?`<img src="${o.crop_url}">`:'<div></div>'}
+ <div><div class="flex"><b>#${o.rank} ${o.id}</b>${o.is_demo?badge('DEMO','b-demo'):''}
+ ${badge(o.status,o.status==='rejected'?'b-bad':o.status==='investigation'?'b-warn':'b-good')}
+ ${badge(o.condition+' · '+o.viewpoint)}<span class="stat" style="font-size:1.3rem">${o.scored.score.toFixed(2)}</span>
+ <span class="muted">interval ${o.scored.interval[0]}–${o.scored.interval[1]} · confidence ${esc(o.scored.confidence)}</span></div>
+ <p class="small muted">${o.camera_id} ${esc(o.camera_name||'')} · claimed ${esc(o.claimed_time)} ·
+ adjusted ${esc(o.adjusted_time||'unknown')} (clock offset ${o.clock_offset_minutes} min, reliability ${o.clock_reliability}) ·
+ evidence quality ${o.evidence_quality}</p>
+ ${o.attributes?.note?`<p class="small">${esc(o.attributes.note)}</p>`:''}
+ <details><summary>Factor breakdown & reasons</summary>${factorTable(o.scored)}
+ <ul class="small">${o.scored.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul></details>
+ ${actions?`<div class="flex" style="margin-top:.5rem">
+ <button onclick="decide('${o.id}','verify_investigation')">Verify for investigation</button>
+ <button onclick="decide('${o.id}','request_evidence')">Request more footage</button>
+ <button onclick="decide('${o.id}','unverified')">Mark unverified</button>
+ <button class="danger" onclick="rejectCand('${o.id}')">Reject…</button></div>`:''}
+ </div></div>`}
+async function decide(id,decision,reason=''){
+  await api(`/api/cases/${CASE}/candidates/${id}/decision`,
+    {method:'POST',body:JSON.stringify({decision,reason})});show(PAGE)}
+async function rejectCand(id){const r=prompt('Reason for rejecting '+id+' (required):');
+  if(r)decide(id,'reject',r)}
+VIEWS.matching=async()=>{
+  const cfg=await api('/api/config');
+  const res=await api(`/api/cases/${CASE}/matching`,{method:'POST',
+    body:JSON.stringify({mode:MATCH_MODE,weights:window._weights||null})});
+  $('main').innerHTML=`<h2>Candidate Matching Engine — ${CASE}</h2>
+  <p class="muted">${esc(res.note)} Weights are experimental starting points, not validated values.</p>
+  <div class="card"><div class="flex">
+   <button class="${MATCH_MODE==='standard'?'primary':''}" onclick="MATCH_MODE='standard';show('matching')">Standard mode</button>
+   <button class="${MATCH_MODE==='clothing_independent'?'primary':''}" onclick="MATCH_MODE='clothing_independent';show('matching')">
+   Clothing-independent (Problem 1: clothes may have changed)</button></div>
+   <p class="small muted">Night/IR observations: colour weight × ${cfg.scoring.night_colour_weight_factor} automatically (Problem 2).
+   Clothing-independent mode zeroes clothing+colour and caps confidence at medium.</p>
+   <details><summary>Configure weights</summary><div class="grid">
+   ${Object.entries(res.weights).map(([k,v])=>`<div><label>${k}</label>
+     <input id="w-${k}" type="number" step="0.1" value="${v}"></div>`).join('')}</div>
+   <button onclick="applyWeights()">Re-rank with these weights</button></details></div>
+  <div style="margin-top:1rem">${res.candidates.map(o=>candCard(o)).join('')}</div>`;
+};
+function applyWeights(){window._weights={};
+  document.querySelectorAll('[id^="w-"]').forEach(i=>window._weights[i.id.slice(2)]=parseFloat(i.value));
+  show('matching')}
+VIEWS.tracking=async()=>{
+  const [std,ci]=await Promise.all([
+    api(`/api/cases/${CASE}/tracks`),api(`/api/cases/${CASE}/tracks?mode=clothing_independent`)]);
+  const render=(t,title)=>`<h3>${title}</h3>`+t.tracks.map(tr=>`<div class="card" style="margin-bottom:1rem">
+   <div class="flex"><b>${tr.track_id}</b>${badge(tr.state,tr.state==='possible'?'b-warn':'b-good')}
+   <span>score ${tr.score}</span><span class="muted">${esc(tr.first_seen||'')} → ${esc(tr.last_seen||'')} · direction ${tr.direction}</span></div>
+   <table><tr><th>Observation</th><th>Camera</th><th>Adjusted time</th><th>Condition</th><th>Score</th><th>Status</th></tr>
+   ${tr.observations.map(o=>`<tr><td>${o.id}</td><td>${o.camera_id}</td><td>${esc(o.adjusted_time||'')}</td>
+   <td>${o.condition} · ${o.viewpoint}</td><td>${o.scored.score.toFixed(2)}</td><td>${o.status}</td></tr>`).join('')}
+   </table></div>`).join('');
+  $('main').innerHTML=`<h2>Multi-Camera Tracking — ${CASE}</h2>
+  <p class="muted">${esc(std.note)} A visually similar person is never automatically the same person.</p>
+  ${render(std,'Standard mode tracks')}
+  ${render(ci,'Clothing-independent mode tracks (Problem 1 — watch the clothing-change candidate join)')}`;
+};
+VIEWS.time=async()=>{
+  const d=await api(`/api/cases/${CASE}/time-analysis`);
+  $('main').innerHTML=`<h2>Time Analysis & Synchronisation — ${CASE}</h2>
+  <p class="muted">${esc(d.note)}</p>
+  <div class="card"><h3>Camera clock models</h3><table>
+  <tr><th>Camera</th><th>Offset</th><th>Reliability</th><th>Timezone</th><th></th></tr>
+  ${d.clocks.map(c=>`<tr><td>${c.camera_id}</td><td>${c.offset_minutes>0?'+':''}${c.offset_minutes} min</td>
+  <td>${c.clock_reliability}</td><td>${esc(c.timezone)}</td>
+  <td>${c.warning?badge(c.warning,'b-warn'):''}</td></tr>`).join('')}</table>
+  <p class="small muted">Adjusted time = claimed − offset. Every observation time is an interval
+  whose width grows as clock reliability falls.</p></div>
+  <h3>Observation-pair feasibility (visually similar pairs)</h3>
+  <div class="card"><table><tr><th>From → To</th><th>Cameras</th><th>Distance</th>
+  <th>Adjusted Δt</th><th>Verdict</th><th>Probability</th><th>Explanation / alternatives</th></tr>
+  ${d.pairs.slice(0,40).map(p=>`<tr><td>${p.from} → ${p.to}</td><td>${p.from_camera} → ${p.to_camera}</td>
+  <td>${p.distance_m} m</td><td>${p.dt_nominal_s!=null?Math.round(p.dt_nominal_s/60)+' min':'—'}</td>
+  <td>${badge(p.verdict,p.verdict==='plausible'?'b-good':p.verdict==='impossible'?'b-bad':'b-warn')}</td>
+  <td>${p.probability}</td><td class="small">${esc(p.explanation)}
+  ${p.alternatives?.length?'<br><span class="muted">Alternatives: '+p.alternatives.map(esc).join('; ')+'</span>':''}</td></tr>`).join('')}
+  </table></div>`;
+};
+VIEWS.map=async()=>{
+  const d=await api(`/api/cases/${CASE}/routes`);
+  const cams=d.nodes,byId=Object.fromEntries(cams.map(c=>[c.id,c]));
+  const edges=(X,Y)=>d.edges.map(e=>{const a=byId[e.from_camera],b=byId[e.to_camera];
+    return `<line x1="${X(a.lng)}" y1="${Y(a.lat)}" x2="${X(b.lng)}" y2="${Y(b.lat)}"
+    stroke="${e.verdict==='impossible'?'#ff6b6b':'rgba(90,169,255,.45)'}" stroke-width="1.5"
+    ${e.verdict==='impossible'?'stroke-dasharray="5"':''}>
+    <title>${e.from_camera}→${e.to_camera} ${e.distance_m}m ${e.verdict}</title></line>`}).join('');
+  $('main').innerHTML=`<h2>Location & Route Analysis — ${CASE}</h2>
+  <p class="muted">${esc(d.note)}</p>
+  ${mapSVG(cams,edges,d.coverage_gaps)}
+  <div class="grid">
+  <div class="card"><h3>Route graph edges</h3><table>
+  <tr><th>From → To</th><th>Distance</th><th>Walk time</th><th>Vehicle time</th><th>Feasibility</th><th>Confidence</th></tr>
+  ${d.edges.map(e=>`<tr><td>${e.from_camera} → ${e.to_camera}</td><td>${e.distance_m} m</td>
+  <td>${Math.round(e.travel_time_s.walk[0]/60)}–${Math.round(e.travel_time_s.walk[1]/60)} min</td>
+  <td>${Math.round(e.travel_time_s.vehicle[0]/60)}–${Math.round(e.travel_time_s.vehicle[1]/60)} min</td>
+  <td>${badge(e.verdict,e.verdict==='plausible'?'b-good':e.verdict==='impossible'?'b-bad':'b-warn')} ${e.feasibility_probability}</td>
+  <td>${e.confidence}</td></tr>`).join('')}</table></div>
+  <div class="card"><h3>Coverage gaps (Problem 5)</h3>
+  <p class="small muted">${d.coverage_gaps.length} grid cells have no available camera within 900 m.
+  Absence of footage there is not evidence the child did not pass.</p><table>
+  <tr><th>Lat</th><th>Lng</th><th>Nearest camera</th><th>Nearest available</th></tr>
+  ${d.coverage_gaps.slice(0,12).map(g=>`<tr><td>${g.lat}</td><td>${g.lng}</td>
+  <td>${g.nearest_camera_id} (${g.nearest_camera_m} m)</td><td>${g.nearest_available_m??'—'} m</td></tr>`).join('')}
+  </table></div></div>`;
+};
+VIEWS.next=async()=>{
+  const [d,cams]=await Promise.all([api(`/api/cases/${CASE}/recommendations`),api('/api/cameras')]);
+  const marks=(X,Y)=>d.recommendations.slice(0,6).map(r=>
+    `<g><circle cx="${X(r.lng)}" cy="${Y(r.lat)}" r="${16-r.rank}" fill="none" stroke="#f5b942" stroke-width="2"/>
+     <text x="${X(r.lng)-4}" y="${Y(r.lat)+4}" fill="#f5b942" font-weight="bold">${r.rank}</text></g>`).join('');
+  $('main').innerHTML=`<h2>Next-Location Prediction — ${CASE}</h2>
+  <p class="muted">${esc(d.note)} Ranked by belief × overwrite urgency ÷ responder cost,
+  with negative evidence from already-processed cameras.</p>
+  ${mapSVG(cams,marks)}
+  ${d.recommendations.map(r=>`<div class="card" style="margin-bottom:.8rem">
+   <div class="flex"><b>#${r.rank} ${r.location_id}</b>${badge('confidence '+r.confidence,'b-warn')}
+   ${badge('uncertainty '+r.uncertainty)}<span class="muted">${r.lat}, ${r.lng}
+   ${r.distance_from_anchor_m!=null?'· '+r.distance_from_anchor_m+' m from anchor':''}</span></div>
+   <p class="small"><b>Why:</b> ${esc(r.why)}</p>
+   <p class="small"><b>Suggested action:</b> ${esc(r.suggested_action)}</p>
+   <p class="small muted">Cameras: ${r.camera_ids.join(', ')} ·
+   Supporting observations: ${r.supporting_observations.join(', ')||'none'} ·
+   Anchor: ${r.anchor_observation||'—'} ${esc(r.anchor_time||'')}</p></div>`).join('')}`;
+};
+VIEWS.verify=async()=>{
+  const [c,res,audit]=await Promise.all([api('/api/cases/'+CASE),
+    api(`/api/cases/${CASE}/candidates`),api(`/api/cases/${CASE}/audit`)]);
+  const ref=c.reference;
+  $('main').innerHTML=`<h2>Human Verification Center — ${CASE}</h2>
+  <p class="muted">Evidence first, score second. The AI never declares identity —
+  only a human decision below changes a candidate's status, and every decision is audited.</p>
+  <div class="grid"><div class="card"><h3>Reference</h3>
+  ${ref?`<img src="${ref.image_url}" style="width:100%;border-radius:8px">
+  <p class="small muted">${esc(ref.profile?.clothing?.upper?.colour||'')} ${esc(ref.profile?.clothing?.upper?.type||'')} ·
+  ${esc(ref.profile?.clothing?.accessories?.bag||'')} ${ref.profile?.simulated?badge('SIMULATED profile','b-sim'):''}</p>`
+  :'<p class="muted">No reference image uploaded yet.</p>'}</div>
+  <div class="card"><h3>Decision history</h3><table>
+  <tr><th>Observation</th><th>Decision</th><th>Reviewer</th><th>Reason</th><th>At</th></tr>
+  ${audit.decisions.map(x=>`<tr><td>${x.observation_id}</td><td>${x.decision}</td><td>${esc(x.reviewer)}</td>
+  <td>${esc(x.reason)}</td><td class="small">${esc(x.created_at)}</td></tr>`).join('')||'<tr><td colspan=5>None yet</td></tr>'}
+  </table></div></div>
+  <h3>Candidates for review (ranked)</h3>
+  ${res.candidates.map(o=>candCard(o)).join('')}`;
+};
+VIEWS.reports=async()=>{
+  const audit=await api(`/api/cases/${CASE}/audit`);
+  $('main').innerHTML=`<h2>Reports & Audit — ${CASE}</h2>
+  <div class="card"><h3>Generate report</h3>
+  <p class="muted">Includes case summary, candidate ranking, timeline, recommendations,
+  limitations and human-verification status. No unnecessary personal data.</p>
+  <div class="flex">
+  <button class="primary" onclick="download('/api/cases/${CASE}/report.csv','${CASE}-report.csv')">Download CSV</button>
+  <button onclick="openReport()">Printable HTML report (print → PDF)</button></div></div>
+  <h3>Audit log</h3><div class="card"><table>
+  <tr><th>At</th><th>Actor</th><th>Action</th><th>Object</th><th>Details</th></tr>
+  ${audit.audit_logs.map(a=>`<tr><td class="small">${esc(a.created_at)}</td><td>${esc(a.actor)}</td>
+  <td>${esc(a.action)}</td><td>${esc(a.object_ref)}</td><td class="muted small">${esc(a.details)}</td></tr>`).join('')}
+  </table></div>
+  <h3>Six critical problems — where to see each one</h3><div class="card"><table>
+  <tr><th>Problem</th><th>Demonstration in this app</th></tr>
+  <tr><td>1. Clothing change</td><td>Candidate Matching → clothing-independent mode: OBS-07 rises from rank 9 to top-5 and joins the main track; confidence capped at medium.</td></tr>
+  <tr><td>2. Night footage</td><td>OBS-05/OBS-06 (night/IR): colour factor auto-downweighted; reasons state why.</td></tr>
+  <tr><td>3. Different angles</td><td>Viewpoint field + pose factor: OBS-06 back view, OBS-14 high-angle partial.</td></tr>
+  <tr><td>4. Similar clothing</td><td>OBS-08…OBS-11 lookalikes: clothing high, body/embedding low — ranked below the true track and grouped as their own track.</td></tr>
+  <tr><td>5. Missing cameras</td><td>Map & Routes: south-east coverage-gap cells; Next-Location recommends canvassing them.</td></tr>
+  <tr><td>6. Wrong timestamps</td><td>CAM-03 clock +47 min: OBS-03 only fits the track after correction; OBS-12/OBS-13 impossible-travel pair flagged with alternatives in Time Analysis.</td></tr>
+  </table></div>`;
+};
+async function download(path,name){
+  const r=await fetch(path,{headers:{'Authorization':'Bearer '+TOKEN}});
+  const blob=await r.blob(),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+async function openReport(){
+  const r=await fetch(`/api/cases/${CASE}/report.html`,{headers:{'Authorization':'Bearer '+TOKEN}});
+  const w=window.open('','_blank');w.document.write(await r.text());w.document.close()}
+if(TOKEN)boot();
+</script>
+</body></html>
